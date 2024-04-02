@@ -12,7 +12,6 @@ limitations under the License.
 """
 import pandas   as pd
 import numpy    as np
-import kmapper  as km # GENERAL TDA TOOLBOX
 import umap
 
 from scipy.spatial.distance     import pdist , squareform
@@ -57,9 +56,12 @@ def create_mapping ( distm:np.array , cmd:str	= 'max'	,
     if not contraction_quantile is None :
         import biocartograph.special as biox
         Xf = biox.contract( distm , quantile = contraction_quantile , d=contraction_depth )
-
     col_label_prefix = 'UMAP.'
+    #
     if bUseTDA :
+        #
+        print ( 'KMAPPER IS NOT A BUILD REQUIREMENT AND THIS DEVELOPMENT IS ON HOLD' )
+        #
         from sklearn import ensemble , preprocessing, manifold
         import kmapper as km
         model   = ensemble.IsolationForest( random_state=1337 )
@@ -124,15 +126,16 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
         umap_dimension:int = 2 , umap_n_neighbors:int = 20 , umap_local_connectivity:float = 20. ,
         umap_seed:int = 42 , hierarchy_cmd:str = 'ward' , divergence = lambda r : np.exp(r) ,
         add_labels:list[str] = None , sample_label:str = None , alignment_label:str = None ,
-	bRemoveCurse:bool = False , bAuxConsensusPCA:bool=True ,
+	bRemoveCurse:bool = False , bAuxConsensusPCA:bool = True ,
         n_projections:int = 2 , directory:str = './' , bQN:int = None ,
         nNeighborFilter:list[int] = None , heal_symmetry_break_method:str = 'average' ,
         epls_ownership:str = 'angle' , bNonEuclideanBackprojection:bool = False ,
         Sfunc = lambda x:np.mean(x,0) , bAddPies:bool=False , bUseTDA:bool = False , bUseFastICA:bool=False ,
         consensus_function = lambda x:np.sum(x) , consensus_labels:list[str] = None , bDisbandAggregation:bool = True ,
         bUseGeometricallyCenteredZvalues:bool = False , EPLSformula:str=None , bAddAnnotationDistanceMatrix:bool  = False ,
-        contraction_quantile:float = None   , contraction_depth:float = None , bAddCompositionDistanceMatrix:bool = False ,
-	composition_type:str = 'absolute'   , connectome_lambda_function = None ) -> tuple[pd.DataFrame] :
+        contraction_quantile:float = None , contraction_depth:float = None , bAddCompositionDistanceMatrix:bool = False ,
+	composition_type:str = 'absolute' , connectome_lambda_function = None ,
+	statistical_function = lambda x : ( ( x.T-np.mean(x,1) )/np.std(x,1) ).T , bUseStatisticalFunction:bool = False ) -> tuple[pd.DataFrame] :
     #
     import biocartograph.special	as biox
     import biocartograph.composition	as bioc
@@ -164,8 +167,9 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
         'consensus_function':consensus_function , 'consensus_labels:list[str]' : consensus_labels , 'bDisbandAggregation:bool' : bDisbandAggregation ,
         'bUseGeometricallyCenteredZvalues:bool' : bUseGeometricallyCenteredZvalues , 'EPLSformula:str':EPLSformula ,
         'bAddAnnotationDistanceMatrix:bool' : bAddAnnotationDistanceMatrix ,  'bAddCompositionDistanceMatrix:bool' : bAddCompositionDistanceMatrix ,
-	'contraction_quantile:float': contraction_quantile , 'contraction_depth:float': contraction_depth , 'composition_type:str' : composition_type,
-	'connectome_lambda_function': connectome_lambda_function }
+	'contraction_quantile:float' : contraction_quantile , 'contraction_depth:float' : contraction_depth , 'composition_type:str' : composition_type,
+	'connectome_lambda_function' : connectome_lambda_function ,
+	'statistical_function' : statistical_function , 'bUseStatisticalFunction:bool' : bUseStatisticalFunction }
             ofile = open ( header_str + runinfo_file , 'w' )
             for item in run_dict.items():
                 if 'list' in str(type(item[1])):
@@ -269,7 +273,8 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
                 formula = formula[:-1]
             else :
                 formula = EPLSformula
-            jdf = jdf.rename( index = idx_rename )
+            if not idx_rename is None :
+                jdf = jdf.rename( index = idx_rename )
             print ( 'EPLS:', formula )
             res = epls ( analyte_df=adf, journal_df=jdf , formula = formula , owner_by = epls_ownership )
             if not idx_rename is None :
@@ -312,6 +317,8 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
     if bUseGeometricallyCenteredZvalues :
         from impetuous.quantification import mean_field,std_field
         input_values = ( adf.values - mean_field(adf.values) ) / std_field(adf.values)
+    elif bUseStatisticalFunction :
+        input_values = statistical_function( adf.values )
     else :
         from impetuous.special import zvals
         input_values = zvals( adf.values )['z']
