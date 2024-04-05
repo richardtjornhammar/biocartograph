@@ -22,6 +22,7 @@ import impetuous.clustering     as impc
 from impetuous.quantification	import distance_calculation, spearmanrho, pearsonrho, associativity
 from impetuous.clustering	import generate_clustering_labels
 from impetuous.clustering	import distance_matrix_to_absolute_coordinates
+from impetuous.special import zvals
 
 def create_mapping ( distm:np.array , cmd:str	= 'max'	,
                      index_labels:list[str]	= None	,
@@ -131,11 +132,12 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
         nNeighborFilter:list[int] = None , heal_symmetry_break_method:str = 'average' ,
         epls_ownership:str = 'angle' , bNonEuclideanBackprojection:bool = False ,
         Sfunc = lambda x:np.mean(x,0) , bAddPies:bool=False , bUseTDA:bool = False , bUseFastICA:bool=False ,
-        consensus_function = lambda x:np.sum(x) , consensus_labels:list[str] = None , bDisbandAggregation:bool = True ,
+        consensus_function = lambda x:np.mean(x,0) , consensus_labels:list[str] = None , bDisbandAggregation:bool = True ,
         bUseGeometricallyCenteredZvalues:bool = False , EPLSformula:str=None , bAddAnnotationDistanceMatrix:bool  = False ,
         contraction_quantile:float = None , contraction_depth:float = None , bAddCompositionDistanceMatrix:bool = False ,
 	composition_type:str = 'absolute' , connectome_lambda_function = None ,
-	statistical_function = lambda x : ( ( x.T-np.mean(x,1) )/np.std(x,1) ).T , bUseStatisticalFunction:bool = False ) -> tuple[pd.DataFrame] :
+	statistical_function = lambda x : ( ( x.T-np.mean(x,1) )/np.std(x,1) ).T , bUseStatisticalFunction:bool = False ,
+        bMultifactorMap:bool = False , multifactor_value_label:str = None ) -> tuple[pd.DataFrame] :
     #
     import biocartograph.special	as biox
     import biocartograph.composition	as bioc
@@ -169,13 +171,22 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
         'bAddAnnotationDistanceMatrix:bool' : bAddAnnotationDistanceMatrix ,  'bAddCompositionDistanceMatrix:bool' : bAddCompositionDistanceMatrix ,
 	'contraction_quantile:float' : contraction_quantile , 'contraction_depth:float' : contraction_depth , 'composition_type:str' : composition_type,
 	'connectome_lambda_function' : connectome_lambda_function ,
-	'statistical_function' : statistical_function , 'bUseStatisticalFunction:bool' : bUseStatisticalFunction }
+	'statistical_function' : statistical_function , 'bUseStatisticalFunction:bool' : bUseStatisticalFunction ,
+	'bMultifactorMap:bool' : bMultifactorMap , 'multifactor_value_label:str': multifactor_value_label }
             ofile = open ( header_str + runinfo_file , 'w' )
             for item in run_dict.items():
                 if 'list' in str(type(item[1])):
                     print ( item[0],'\t=\t [', ','.join([str(i) for i in item[1]]) ,']', file=ofile )
                 else :
                     print ( item[0],'\t=\t [', str(item[1]) ,']', file=ofile )
+            if 'str' in str(type(adf.index.name)).lower() :
+                print ( 'analyte idx str' , '\t=\t [', adf.index.name ,']'   , file=ofile )
+            if 'str' in str(type(adf.columns.name)).lower() :
+                print ( 'analyte col str' , '\t=\t [', adf.columns.name ,']' , file=ofile )
+            if 'str' in str(type(jdf.index.name)).lower() :
+                print ( 'journal idx str' , '\t=\t [', jdf.index.name ,']'   , file=ofile )
+            if 'str' in str(type(jdf.columns.name)).lower() :
+                print ( 'journal col str' , '\t=\t [', jdf.columns.name ,']' , file=ofile )
             print ( 'PYTHON GLOBALS:\n ',
 			'\n'.join([ '\t=\t '.join([str(i) for i in item if not i is None]) for item in globals().items() if not item is None ] ),
 			file = ofile )
@@ -191,9 +202,9 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
     if bVerbose :
         print ( "END")
     #
-    bConnectome = False
-    comp_df = None
-    c_DM = None
+    bConnectome	= False
+    comp_df	= None
+    c_DM	= None
     if not jdf is None :
         if not ( alignment_label is None ) :
             if bAddCompositionDistanceMatrix :
@@ -327,6 +338,39 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
     input_quant_s       = input_values.T.copy()
     input_values_f      = input_values
     input_values_s      = input_values.T
+    #
+    if bMultifactorMap :
+        if multifactor_value_label is None :
+            multifactor_value_label = ',crd'
+        print ( 'WARNING: YOU ARE USING A DEVELOPMENTAL FEATURE' )
+        from impetuous.quantification import multifactor_evaluation
+        epls_formula		= EPLSformula
+        if epls_formula is None :
+            epls_formula	= 'f~'+'+'.join(journal_df.index.values)
+        vars = set( [v.split('*')[0] for v in list( set( epls_formula.split('~')[-1].split('+') ) ) ])
+        rename_idx = { idx:jdx for jdx in list(vars) for idx in jdf.index if idx == jdx.split('C(')[-1].split(')')[0] }
+        jjdf = jdf.rename( index=rename_idx )
+        multifactor_results = multifactor_evaluation ( adf , jjdf , formula = epls_formula )
+        multifactor_results = multifactor_results .rename( columns={ c:c+',crd' for c in multifactor_results.columns.values if not ',' in c})
+        if bVerbose :
+            print ( multifactor_results )
+            print ( multifactor_results.loc[:,[c for c in  multifactor_results.columns if not (',p' in c or ',q' in c or ',r' in c) ]] )
+        input_values_f = multifactor_results.loc[:,[c for c in  multifactor_results.columns if (multifactor_value_label in c ) ]]
+        res0  = res[0] .rename( columns = {'EPLS.x':'EPLS x,crd','EPLS.y':'EPLS y,crd'})
+        if not EPLSformula is None :
+            input_values_f = pd.concat ( [input_values_f.T,res0.loc[:,[c for c in res0.columns if multifactor_value_label in c ]].T ] ).T
+        if  ',p' in multifactor_value_label or ',q' in multifactor_value_label :
+            xm_ = np.min( np.min( input_values_f ) )
+            x_m = np.max( np.max( input_values_f ) )
+            TOL = 1E-300
+            input_values_f = input_values_f .apply(pd.to_numeric).apply( lambda x: -np.log10( (x - xm_ + TOL)/( x_m + TOL ) ) ).values
+        elif ',crd' in multifactor_value_label :
+            input_values_f = input_values_f .apply( pd.to_numeric ).apply( lambda x : ( x-np.min(x) )/( np.max(x)-np.min(x) ) )
+            u , s , vt = np.linalg.svd ( input_values_f , False )
+            input_values_f = u*s
+        else :
+            input_values_f = input_values_f .apply( pd.to_numeric ).values
+    #
     MF_f , MF_s = None , None
     if 'covariation' in distance_type or 'coexpression' in distance_type or bPreCompute or 'kurtosis' in distance_type :
         u , s , vt = np.linalg.svd ( input_values , False )
@@ -337,6 +381,8 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
         if bUseFastICA or 'kurtosis' in distance_type :
             from sklearn.decomposition import FastICA
             MF_f = FastICA(int(np.min(np.shape(input_values_f)))-1).fit_transform(input_values)
+        if bMultifactorMap :
+            u , s , vt = np.linalg.svd ( input_quant_s.T , False )
         MF_s = vt.T*s
         if 'absolute' in distance_type.split('secondary[')[0] :
             MF_f = np.abs( MF_f )
@@ -345,8 +391,10 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
     #
     # CONSENSUS CONDENSATION IS NOT DONE FOR SAMPLE SPACE
     # THIS WILL AFFECT THE UMAP NOT THE CLUSTERING DISTANCES IF
-    # NOT THE bUseUMAP IS SET TRUE
+    # NOT THE bUseUMAP IS SET TRUE OR A MULTIFACTOR CONSENSUS MAP IS REQUESTED
     if not consensus_labels is None and not bDisbandAggregation :
+        if MF_f is None :
+            MF_f = input_values_f
         if 'list' in str(type(consensus_labels)) :
             for label in consensus_labels :
                 if 'str' in str(type(label)) :
@@ -355,10 +403,12 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
                         if bUseGeometricallyCenteredZvalues :
                             z_values = ( gdf.values - mean_field(gdf.values) ) / std_field(gdf.values)
                         else :
-                            z_values = zvals(gdf.values)['z']
+                            z_values = gdf.values # zvals(gdf.values)['z']
                         aux_vals = np.linalg.svd( z_values , False )
                         aux_vals = aux_vals[0]*aux_vals[1]
                         MF_f = np.concatenate([MF_f.T,aux_vals.T]).T
+        if bMultifactorMap :
+            input_values_f = MF_f
     #
     if 'covariation' in distance_type or 'coexpression' in distance_type or 'kurtosis' in distance_type :
         input_values_f = MF_f
@@ -481,7 +531,7 @@ def full_mapping ( adf:pd.DataFrame , jdf:pd.DataFrame ,
                      bNonEuclideanBackprojection = bNonEuclideanBackprojection ,
                      Sfunc = Sfunc , bUseTDA = bUseTDA ,
                      contraction_quantile = contraction_quantile , contraction_depth=contraction_depth )
-
+    #
     if not ( pcas_df is None or pcaw_df is None or eres is None ) :
         resdf_f = pd.concat( [resdf_f.T, pcas_df.T , res[0].T , comp_df.T ] ).T
         resdf_s = pd.concat( [resdf_s.T, pcaw_df.T , res[1].T ] ).T
