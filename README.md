@@ -95,6 +95,19 @@ We can also make more [elaborate visualisation](https://rictjo.github.io/?https:
 [interactive rat](https://rictjo.github.io/?https://gist.githubusercontent.com/rictjo/ceec25278234be1079a055eb77588eea/raw/a306bc5fa1f227b0ecabe0f46577e5646c05f8b2/index.html)
 [interactive pig](https://rictjo.github.io/?https://gist.githubusercontent.com/rictjo/b6af5a52d1aee67ea9d84d9edc2af169/raw/388900e9518c3ee869006ee032bfb5ef9a26406b/index.html)
 
+## HPA Solutions
+The solutions I calculated for the Human Protein Atlas during my Postdoc there during 2022-2023 :
+
+[Single cells](https://rictjo.github.io/?https://gist.githubusercontent.com/rictjo/44315c0313299e9a8fe5d3ba3dac49fa/raw/200be056379260764b5c94064f38e7b8f33fbcc5/index.html)
+
+[Cell-line Diseases](https://rictjo.github.io/?https://gist.githubusercontent.com/rictjo/bf5d7b90428a514bbdbe7e138863d04c/raw/6cb942e57d7a703e6cf78027813aa65e340b7c78/index.html)
+
+[Brain tissues](https://rictjo.github.io/?https://gist.githubusercontent.com/rictjo/d6ce47837daf019acc5e22baef379b79/raw/88600436126299a6a56984b3671f1e98630e6c19/index.html)
+
+[Tissues](https://rictjo.github.io/?https://gist.githubusercontent.com/rictjo/d6ce47837daf019acc5e22baef379b79/raw/88600436126299a6a56984b3671f1e98630e6c19/index.html)
+
+[Blood immune cells](https://rictjo.github.io/?https://gist.githubusercontent.com/rictjo/bb993a532f92298639b70bf7f2cd758d/raw/e2def8df7c20551e16f296c7c303308e5418c5e9/index.html)
+
 ## Independent component analysis
 Depending on the data distribution it can be a good idea to optimize the fourth statistical moment instead of the second when projecting feature annotations. This can easily be done using the biocartograph package setting the 'bUseFastICA=True' or setting 'distance_type=kurtosis' when performing the mapping:
 ```
